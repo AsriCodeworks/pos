@@ -1,1 +1,51 @@
-pos-app-12/docker-compose.yml
+version: '3.8'
+
+services:
+  pos-app:
+    container_name: pos-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "3004:80"
+    volumes:
+      - ./:/var/www/html
+    environment:
+      APP_ENV: production
+      APP_DEBUG: false
+      DB_CONNECTION: mysql
+      DB_HOST: pos-db
+      DB_PORT: 3306
+      DB_DATABASE: pos-12
+      DB_USERNAME: devprod
+      DB_PASSWORD: 41210Ario
+    depends_on:
+      - pos-db
+
+  pos-db:
+    container_name: pos-db
+    image: mysql:8.0
+    restart: always
+    ports:
+      - "33060:3306"
+    environment:
+      MYSQL_DATABASE: pos-12
+      MYSQL_USER: devprod
+      MYSQL_PASSWORD: 41210Ario
+      MYSQL_ROOT_PASSWORD: 300396Yow
+    volumes:
+      - ./mysql_data:/var/lib/mysql
+
+  pos-phpmyadmin:
+    container_name: pos-phpmyadmin
+    image: phpmyadmin/phpmyadmin
+    restart: always
+    ports:
+      - "3005:80"
+    environment:
+      PMA_HOST: pos-db
+      PMA_USER: devprod
+      PMA_PASSWORD: 41210Ario
+    depends_on:
+      - pos-db
