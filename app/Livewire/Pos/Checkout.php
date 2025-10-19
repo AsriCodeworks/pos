@@ -17,19 +17,72 @@ class Checkout extends Component
     public $paymentType = 'cash';
     public $paymentAmount = 0;
 
+    // modal confirming
+    public $confirming = false;
+
+    // simpan kembalian agar mudah diakses di blade dan saat menyimpan payment
+    public $change = 0;
+
+    // tambahkan listener agar $refresh memanggil method refreshData
+    protected $listeners = [
+        '$refresh' => 'refreshData',
+    ];
+
     public function getTotalProperty()
     {
         return collect($this->cart)->sum(fn($item) => $item['price'] * $item['quantity']);
     }
 
-    public function updatedPaymentType($value)
+    public function getChangeProperty()
     {
-        // Payment amount tetap bisa diisi manual
+        $payment = (float) $this->paymentAmount;
+        $total = (float) $this->total;
+
+        if ($this->paymentType !== 'cash') {
+            return 0;
+        }
+
+        return max(0, $payment - $total);
+    }
+
+    // hapus atau ubah method updatedPaymentType => gunakan setPaymentType publik
+    public function setPaymentType($value)
+    {
+        // set property secara eksplisit
+        $this->paymentType = $value;
+
+        if ($value === 'qr') {
+            $this->paymentAmount = (float) $this->total;
+        } else {
+            // kembalikan ke editable ketika bukan qr
+            $this->paymentAmount = 0;
+        }
+
+        // sinkron helper dan hitung ulang tampilan
+        $this->updateQrPaymentAmount();
+        $this->refreshData();
+    }
+
+    /**
+     * Jika cart berubah (qty/add/remove) dan saat ini paymentType = 'qr',
+     * update juga paymentAmount agar selalu menyamai total.
+     */
+    public function updatedCart()
+    {
+        $this->updateQrPaymentAmount();
     }
 
     public function updatedPaymentAmount($value)
     {
-        // Payment amount tetap bisa diisi manual
+        // nothing
+    }
+
+    protected function updateQrPaymentAmount()
+    {
+        if ($this->paymentType === 'qr') {
+            // pastikan selalu sinkron ketika QR
+            $this->paymentAmount = (float) $this->total;
+        }
     }
 
     public function addToCart($productId)
@@ -55,12 +108,19 @@ class Checkout extends Component
             ];
         }
 
+        // update paymentAmount jika sedang QR
+        $this->updateQrPaymentAmount();
+
         $this->dispatch('cart-updated');
     }
 
     public function removeFromCart($productId)
     {
         unset($this->cart[$productId]);
+
+        // update paymentAmount jika sedang QR
+        $this->updateQrPaymentAmount();
+
         $this->dispatch('cart-updated');
     }
 
@@ -79,17 +139,24 @@ class Checkout extends Component
         }
 
         $this->cart[$productId]['quantity'] = $quantity;
+
+        // update paymentAmount jika sedang QR
+        $this->updateQrPaymentAmount();
+
         $this->dispatch('cart-updated');
     }
 
-    public function checkout()
+    /**
+     * Tahap 1: user menekan tombol Checkout -> buka modal konfirmasi.
+     */
+    public function confirmCheckout()
     {
         if (empty($this->cart)) {
             $this->dispatch('alert', type: 'error', message: 'Keranjang kosong!');
             return;
         }
 
-        if ($this->paymentType === 'cash' && $this->paymentAmount < $this->total) {
+        if ($this->paymentType === 'cash' && (float)$this->paymentAmount < $this->total) {
             $this->dispatch('alert', type: 'error', message: 'Nominal pembayaran kurang dari total!');
             return;
         }
@@ -102,6 +169,24 @@ class Checkout extends Component
             }
         }
 
+        // hitung kembalian lalu tampilkan modal
+        $this->change = $this->paymentType === 'cash'
+            ? max(0, (float) $this->paymentAmount - (float) $this->total)
+            : 0;
+
+        $this->confirming = true;
+    }
+
+    public function cancelConfirm()
+    {
+        $this->confirming = false;
+    }
+
+    /**
+     * Tahap 2: user mengkonfirmasi di modal -> finalisasi transaksi.
+     */
+    public function finalizeCheckout()
+    {
         DB::beginTransaction();
 
         try {
@@ -154,10 +239,12 @@ class Checkout extends Component
                 'method' => $this->paymentType,
                 'amount' => $this->paymentAmount ?: $this->total,
                 'reference' => null,
-                'meta' => [],
+                'meta' => $this->paymentType === 'cash' ? ['change' => $this->change] : [],
             ]);
 
             $this->reset(['cart', 'paymentAmount']);
+            $this->confirming = false;
+            $this->change = 0;
 
             DB::commit();
 
@@ -169,11 +256,32 @@ class Checkout extends Component
         }
     }
 
+    // method yang dipanggil ketika $refresh event diterima
+    public function refreshData()
+    {
+        // hitung ulang kembalian untuk tampilan
+        $this->change = $this->paymentType === 'cash'
+            ? max(0, (float) $this->paymentAmount - (float) $this->total)
+            : 0;
+
+        // jika masih di mode QR, pastikan paymentAmount selalu sama dengan total
+        if ($this->paymentType === 'qr') {
+            $this->paymentAmount = (float) $this->total;
+        }
+    }
+
     public function render()
     {
         $products = Product::where('stock', '>', 0)->get();
         $total = $this->total;
 
-        return view('livewire.pos.checkout', compact('products', 'total'));
+        // Hitung change untuk blade (tetap jangan ubah paymentAmount di sini)
+        $change = $this->paymentType === 'cash'
+            ? max(0, (float) $this->paymentAmount - (float) $total)
+            : 0;
+
+        $this->change = $change;
+
+        return view('livewire.pos.checkout', compact('products', 'total', 'change'));
     }
 }

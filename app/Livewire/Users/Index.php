@@ -126,7 +126,7 @@ class Index extends Component
         $this->users = User::with('roles')->latest()->get();
     }
 
-    private function resetForm()
+    public function resetForm()
     {
         $this->reset(['name', 'display_name', 'email', 'phone', 'password', 'role', 'is_active', 'editingUserId', 'editMode']);
     }

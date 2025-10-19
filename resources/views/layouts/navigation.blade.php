@@ -18,34 +18,51 @@
 
                 <!-- Navigation Links -->
                 <div class="hidden space-x-8 sm:-my-px sm:ml-10 sm:flex">
+                    @php
+                        // tentukan active state berdasarkan route saat ini
+                        $dashboardActive = request()->routeIs('dashboard');
+                        $productsActive  = request()->routeIs('products.*');
+                        $usersActive     = request()->routeIs('users.*');
+                        $salesActive     = request()->routeIs('sales.*');
+                        $shiftsActive    = request()->routeIs('shifts.*') || request()->routeIs('shifts.manage');
+                        $posActive       = request()->routeIs('pos') || request()->is('pos*');
+                    @endphp
 
+                    {{-- Admin only links --}}
                     @role('admin')
-                        <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                            {{ __('Dashboard') }}
-                        </x-nav-link>
+                        <a href="{{ route('dashboard') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $dashboardActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            Dashboard
+                        </a>
 
-                        <x-nav-link :href="route('products.index')" :active="request()->routeIs('products.index')">
-                            {{ __('Produk') }}
-                        </x-nav-link>
+                        <a href="{{ route('products.index') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $productsActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            Produk
+                        </a>
 
-                        <x-nav-link :href="route('users.index')" :active="request()->routeIs('users.index')">
-                            {{ __('User') }}
-                        </x-nav-link>
+                        <a href="{{ route('users.index') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $usersActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            User
+                        </a>
 
-                        <x-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.index')">
-                            {{ __('Sales') }}
-                        </x-nav-link>
+                        <a href="{{ route('sales.index') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $salesActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            Sales
+                        </a>
                     @endrole
 
-                    @role('cashier')
-                        <x-nav-link :href="route('shifts.manage')" :active="request()->routeIs('shifts.manage')">
-                            {{ __('Shift Management') }}
-                        </x-nav-link>
+                    {{-- POS & Shifts visible to admin AND cashier --}}
+                    @hasanyrole('admin|cashier')
+                        <a href="{{ route('shifts.index') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $shiftsActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            Shifts
+                        </a>
 
-                        <x-nav-link :href="route('pos')" :active="request()->routeIs('pos')">
-                            {{ __('POS') }}
-                        </x-nav-link>
-                    @endrole
+                        <a href="{{ route('pos') }}"
+                           class="inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 transition duration-150 ease-in-out focus:outline-none {{ $posActive ? 'border-indigo-400 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                            POS
+                        </a>
+                    @endhasanyrole
                 </div>
             </div>
 
@@ -95,22 +112,29 @@
     <!-- Responsive Navigation Menu -->
     <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
-
             @role('admin')
                 <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                     {{ __('Dashboard') }}
                 </x-responsive-nav-link>
 
-                <x-responsive-nav-link :href="route('products.index')" :active="request()->routeIs('products.index')">
+                <x-responsive-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                     {{ __('Produk') }}
                 </x-responsive-nav-link>
 
-                <x-responsive-nav-link :href="route('users.index')" :active="request()->routeIs('users.index')">
+                <x-responsive-nav-link :href="route('users.index')" :active="request()->routeIs('users.*')">
                     {{ __('User') }}
                 </x-responsive-nav-link>
 
-                <x-responsive-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.index')">
+                <x-responsive-nav-link :href="route('sales.index')" :active="request()->routeIs('sales.*')">
                     {{ __('Sales') }}
+                </x-responsive-nav-link>
+
+                <x-responsive-nav-link :href="route('pos')" :active="request()->routeIs('pos')">
+                    {{ __('POS') }}
+                </x-responsive-nav-link>
+
+                <x-responsive-nav-link :href="route('shifts.index')" :active="request()->routeIs('shifts.*')">
+                    {{ __('Shifts') }}
                 </x-responsive-nav-link>
             @endrole
 

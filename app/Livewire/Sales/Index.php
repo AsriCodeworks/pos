@@ -3,40 +3,72 @@
 namespace App\Livewire\Sales;
 
 use Livewire\Component;
+use Livewire\WithPagination;
 use App\Models\Sale;
+use Carbon\Carbon;
 
 class Index extends Component
 {
-    public $filter = 'day';
+    use WithPagination;
+
+    public $filter = 'day'; // day | week | month | all
+    public $perPage = 10;
+    public $openId = null; // currently opened sale id (null = none)
+
+    protected $updatesQueryString = ['filter', 'page'];
+
+    public function mount()
+    {
+        $this->fill(request()->only('filter'));
+    }
+
+    public function setFilter($value)
+    {
+        $this->filter = $value;
+        $this->resetPage();
+        $this->openId = null;
+    }
+
+    public function toggleDetails($id)
+    {
+        $this->openId = $this->openId === $id ? null : $id;
+        // keep the current page when toggling
+    }
+
+    protected function applyFilter($query)
+    {
+        $now = Carbon::now();
+
+        if ($this->filter === 'day') {
+            $query->whereDate('created_at', $now->toDateString());
+        } elseif ($this->filter === 'week') {
+            $query->whereBetween('created_at', [
+                $now->copy()->startOfWeek()->startOfDay(),
+                $now->copy()->endOfWeek()->endOfDay(),
+            ]);
+        } elseif ($this->filter === 'month') {
+            $query->whereMonth('created_at', $now->month)
+                  ->whereYear('created_at', $now->year);
+        }
+        // 'all' = no time restriction
+    }
 
     public function render()
     {
-        $query = Sale::query();
+        $baseQuery = Sale::with(['items.product', 'payments'])->orderBy('created_at', 'desc');
 
-        // Filter waktu
-        if ($this->filter === 'day') {
-            $query->whereDate('created_at', now());
-        } elseif ($this->filter === 'week') {
-            $query->whereBetween('created_at', [
-                now()->startOfWeek(), now()->endOfWeek()
-            ]);
-        } elseif ($this->filter === 'month') {
-            $query->whereMonth('created_at', now()->month)
-                  ->whereYear('created_at', now()->year);
-        }
+        $this->applyFilter($baseQuery);
 
-        $sales = $query->latest()->get();
-        $totalSales = $sales->sum('total');
+        $sales = (clone $baseQuery)->paginate($this->perPage);
 
-        // Hitung jumlah dan total pendapatan cash & qr
-        $cashSales = $sales->where('meta.payment_type', 'cash');
-        $qrSales = $sales->where('meta.payment_type', 'qr');
+        // compute summary for current page
+        $pageCollection = $sales->getCollection();
+        $totalSales = $pageCollection->sum('total') ?? 0;
 
-        $cashCount = $cashSales->count();
-        $qrCount = $qrSales->count();
-
-        $cashTotal = $cashSales->sum('total');
-        $qrTotal = $qrSales->sum('total');
+        $cashCount = $pageCollection->filter(fn($s) => data_get($s->meta, 'payment_type') === 'cash')->count();
+        $qrCount   = $pageCollection->filter(fn($s) => data_get($s->meta, 'payment_type') === 'qr')->count();
+        $cashTotal = $pageCollection->filter(fn($s) => data_get($s->meta, 'payment_type') === 'cash')->sum('total');
+        $qrTotal   = $pageCollection->filter(fn($s) => data_get($s->meta, 'payment_type') === 'qr')->sum('total');
 
         return view('livewire.sales.index', [
             'sales' => $sales,
@@ -45,7 +77,7 @@ class Index extends Component
             'qrCount' => $qrCount,
             'cashTotal' => $cashTotal,
             'qrTotal' => $qrTotal,
-            'filter' => $this->filter,
+            'openId' => $this->openId,
         ])->layout('layouts.app');
     }
 }
